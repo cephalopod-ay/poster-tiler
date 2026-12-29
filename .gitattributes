@@ -1,0 +1,5 @@
+# Keep line endings the same on every OS, whatever git settings people have
+*.html  text eol=lf
+*.md    text eol=lf
+LICENSE text eol=lf
+*.png   binary

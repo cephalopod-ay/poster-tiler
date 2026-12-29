@@ -1,0 +1,16 @@
+# System files
+.DS_Store
+Thumbs.db
+
+# Posters and photos you make or test with - private, never commit
+*.pdf
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.heic
+*.tif
+*.tiff
+
+# ...except the pictures used in the README
+!docs/*.png

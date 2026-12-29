@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Works offline from this one file. The next line makes the browser block every network request, so photos cannot leave the computer. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Poster tiler</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#13211f);--ink:light-dark(#14282b,#e8f1ef);--soft:light-dark(#50666a,#a3b8b5);--line:light-dark(#cfd9d9,#34504c);--field:light-dark(#fff,#1b2f2c);--mat:#0e4a52;--hot:#ff7347;--bad:light-dark(#b3261e,#ff9c8a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Avenir Next","Segoe UI",system-ui,"Helvetica Neue",Arial,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+header{display:flex;align-items:center;min-height:44px;padding:0 16px}
+h1{font-size:20px;line-height:1.1;font-weight:700;margin:0}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(290px,340px) minmax(0,1fr);border-top:1px solid var(--line)}
+#panel{display:flex;flex-direction:column;min-height:0}
+#fields{flex:1;overflow-y:auto;padding:16px}
+section{padding-bottom:18px;margin-bottom:16px;border-bottom:1px solid var(--line)}
+section:last-child{border:0;margin:0}
+h2{font-size:17px;font-weight:700;margin:0 0 8px}
+.head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.head h2{margin:0}
+.seg{display:flex}.seg button{min-width:52px;padding:0 10px}.seg button:first-child{border-radius:4px 0 0 4px}.seg button:last-child{border-radius:0 4px 4px 0;border-left:0}
+.seg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+p{margin:6px 0 0;color:var(--soft);font-size:14px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+label{display:block;font-size:14px;font-weight:500}
+input,select,button{font:inherit;font-size:16px;color:inherit}
+input[type=number],select{display:block;width:100%;height:44px;margin-top:3px;padding:0 10px;background:var(--field);border:1px solid var(--line);border-radius:4px}
+input[type=range]{width:100%;height:32px;margin:6px 0 0;accent-color:var(--hot)}
+input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--hot);flex:none}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px}
+button{min-height:44px;padding:0 14px;background:var(--field);border:1px solid var(--line);border-radius:4px;font-weight:600;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+#open{width:100%;border:2px dashed var(--line)}
+#fits{display:flex;gap:6px;margin-top:4px}
+#fits button{flex:1;padding:0}
+#foot{padding:12px 16px 16px;border-top:1px solid var(--line)}
+#sum{font-size:16px;font-weight:600;color:var(--ink);margin:0 0 8px}
+#save{width:100%;background:var(--hot);border-color:var(--hot);color:#1c0d06;font-weight:700}
+#msg:empty{display:none}
+.bad{color:var(--bad);font-weight:500}
+#mat{position:relative;background:var(--mat);min-height:0;overflow:hidden}
+#view{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+#view.move{cursor:grab;touch-action:none}#view.move:active{cursor:grabbing}
+#tools{position:absolute;inset:12px 12px auto;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+#tools button{pointer-events:auto;background:#0a363c;border-color:#4d8088;color:#fff}
+#tools button[aria-pressed=true]{background:#fff;color:#14282b;border-color:#fff}
+#hint{position:absolute;inset:auto 12px 10px;margin:0;color:#d5e8e9}
+details{margin-top:4px}summary{cursor:pointer;font-weight:600;min-height:32px}
+ol{margin:6px 0 0;padding-left:20px;font-size:15px}li{margin-bottom:6px}
+[hidden]{display:none!important}
+@media(max-width:640px){html,body{height:auto}main{display:flex;flex-direction:column-reverse;justify-content:flex-end}#mat{height:56vh;min-height:340px;flex:none}#fields{overflow:visible}#foot{position:sticky;bottom:0;background:var(--bg)}}
+</style>
+</head>
+<body>
+<header><h1>Poster tiler</h1></header>
+<main>
+<div id="panel">
+  <div id="fields">
+    <section>
+      <button id="open" type="button">Open a photo</button>
+      <input id="file" type="file" accept="image/*" hidden>
+      <p id="info"></p>
+      <p id="err" class="bad" role="alert"></p>
+    </section>
+    <section>
+      <div class="head"><h2>Poster size</h2><div class="seg" role="group" aria-label="Units"><button id="uIn" type="button" aria-label="Inches">in</button><button id="uMm" type="button" aria-label="Millimeters">mm</button></div></div>
+      <label for="pct">Percent of original<input id="pct" type="number" min="1" max="2000" step="any" inputmode="decimal"></label>
+      <input id="slide" type="range" min="10" max="400" step="1" aria-label="Percent of original">
+      <div class="row">
+        <label for="w">Width (<span class="u">in</span>)<input id="w" type="number" min="0.1" step="any" inputmode="decimal"></label>
+        <label for="h">Height (<span class="u">in</span>)<input id="h" type="number" min="0.1" step="any" inputmode="decimal"></label>
+      </div>
+      <p id="fitl">Or the largest that fits on up to this many sheets</p>
+      <div id="fits" role="group" aria-labelledby="fitl"></div>
+    </section>
+    <section>
+      <h2>Paper</h2>
+      <div class="row">
+        <label for="paper">Size<select id="paper"></select></label>
+        <label for="orient">Direction<select id="orient"><option value="auto">Fewest sheets</option><option value="p">Portrait</option><option value="l">Landscape</option></select></label>
+      </div>
+      <div class="row" id="custom">
+        <label for="cpw">Paper width (<span class="u">in</span>)<input id="cpw" type="number" min="2" step="any" inputmode="decimal"></label>
+        <label for="cph">Paper height (<span class="u">in</span>)<input id="cph" type="number" min="2" step="any" inputmode="decimal"></label>
+      </div>
+      <div class="row">
+        <label for="ov">Overlap (<span class="u">in</span>)<input id="ov" type="number" min="0" step="0.125" inputmode="decimal"></label>
+        <label for="mg">Printer margin (<span class="u">in</span>)<input id="mg" type="number" min="0" step="0.05" inputmode="decimal"></label>
+      </div>
+      <p>The printer margin is the edge your printer can’t reach. The photo stays inside it, so the overlap is never cut short.</p>
+      <label class="check" for="marks"><input id="marks" type="checkbox">Print alignment guides in the overlap</label>
+    </section>
+    <section>
+      <details id="more"><summary>Photo resolution</summary>
+        <label for="dpi">Dots per inch at 100%<input id="dpi" type="number" min="10" max="2400" step="any" inputmode="decimal"></label>
+        <p>This decides how big 100% is.</p>
+      </details>
+      <details id="how" open><summary>Putting it together</summary><ol id="steps"></ol></details>
+      <button id="reset" type="button">Reset settings</button>
+    </section>
+  </div>
+  <div id="foot">
+    <p id="sum" aria-live="polite"></p>
+    <button id="save" type="button" disabled>Save PDF</button>
+    <p id="msg" role="status"></p>
+  </div>
+</div>
+<div id="mat">
+  <svg id="view" tabindex="0" role="img" aria-label="Poster preview"></svg>
+  <div id="tools">
+    <button id="vA" type="button">Assembled</button>
+    <button id="vS" type="button">Separate sheets</button>
+    <button id="center" type="button" hidden>Center</button>
+  </div>
+  <p id="hint"></p>
+</div>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const PAPERS = {letter:['Letter, 8.5 × 11',8.5,11], legal:['Legal, 8.5 × 14',8.5,14], tabloid:['Tabloid, 11 × 17',11,17], superb:['Super B, 13 × 19',13,19], a4:['A4, 210 × 297',210/25.4,297/25.4], a3:['A3, 297 × 420',297/25.4,420/25.4], custom:['Custom',0,0]};
+const DEF = {pct:200, paper:'letter', orient:'auto', cpw:8.5, cph:11, ov:0.5, mg:0.25, marks:true, unit:'in', view:'A', px:.5, py:.5};
+const KEY = 'poster-tiler', MAXSHEETS = 200;
+let S = {...DEF};
+try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')}; } catch {}
+S.px = S.py = .5; if (S.unit !== 'mm') S.unit = 'in';
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+let photo = null;   // {name,w,h,dpi,note,preview,pdf:{bytes,w,h,comps,icc,orient}}
+let L = null;       // current layout
+const r2 = n => +n.toFixed(2);
+// Everything is kept in inches; millimeters are only for showing and typing
+const mm = () => S.unit === 'mm', per = () => mm() ? 25.4 : 1;
+const len = n => mm() ? +(n*25.4).toFixed(1) : r2(n);
+
+// ---------- Layout: every number is in inches; the preview and the PDF both read it ----------
+function plan(W, H, pw, ph) {
+  const cw = pw - 2*S.mg, ch = ph - 2*S.mg, o = S.ov;
+  if (!(cw > o + .25 && ch > o + .25)) return null;
+  const n = (a, c) => a <= c + 1e-6 ? 1 : Math.ceil((a - o)/(c - o) - 1e-6);
+  const nx = n(W, cw), ny = n(H, ch);
+  const sx = Math.max(0, nx*cw - (nx-1)*o - W), sy = Math.max(0, ny*ch - (ny-1)*o - H);
+  return {W, H, pw, ph, cw, ch, nx, ny, n: nx*ny, sx, sy, x: sx*S.px, y: sy*S.py};
+}
+function papers() {
+  let [, a, b] = PAPERS[S.paper] || PAPERS.letter;
+  if (S.paper === 'custom') { a = S.cpw; b = S.cph; }
+  const p = [Math.min(a,b), Math.max(a,b)], l = [p[1], p[0]];
+  return S.orient === 'p' ? [p] : S.orient === 'l' ? [l] : [p, l];
+}
+function layout() {
+  const W = photo.w/photo.dpi*S.pct/100, H = photo.h/photo.dpi*S.pct/100;
+  const c = papers().map(p => plan(W, H, ...p)).filter(Boolean);
+  if (W > H) c.reverse();
+  return c.sort((a, b) => a.n - b.n)[0] || null;
+}
+function largest(max) {
+  let best = 0; const w0 = photo.w/photo.dpi, h0 = photo.h/photo.dpi, o = S.ov;
+  for (const [pw, ph] of papers()) {
+    const cw = pw - 2*S.mg, ch = ph - 2*S.mg;
+    if (!(cw > o + .25 && ch > o + .25)) continue;
+    for (let nx = 1; nx <= max; nx++) { const ny = Math.floor(max/nx);
+      best = Math.max(best, Math.min((nx*cw - (nx-1)*o)/w0, (ny*ch - (ny-1)*o)/h0)); }
+  }
+  return Math.floor(best*1000)/10;
+}
+function tiles(l) {
+  const out = [];
+  for (let j = 0; j < l.ny; j++) for (let i = 0; i < l.nx; i++) {
+    const gx = i*(l.cw - S.ov), gy = j*(l.ch - S.ov), x = l.x - gx, y = l.y - gy;   // poster corner inside this sheet's printable area
+    const x0 = Math.max(0, x), x1 = Math.min(l.cw, x + l.W), y0 = Math.max(0, y), y1 = Math.min(l.ch, y + l.H);
+    const t = {i, j, no: j*l.nx + i + 1, gx, gy, x, y, lines: [], tags: []};
+    if (S.marks && S.ov > 0) {
+      const R = l.cw - S.ov + .01, B = l.ch - S.ov + .01;   // just inside the overlap, so the next sheet hides it
+      if (i < l.nx-1) { t.lines.push([R, y0, R, y1]); if (S.ov >= .2) t.tags.push([l.cw - S.ov/2, (y0+y1)/2, t.no+1, 1]); }
+      if (j < l.ny-1) { t.lines.push([x0, B, x1, B]); if (S.ov >= .2) t.tags.push([(x0+x1)/2, l.ch - S.ov/2, t.no+l.nx, 0]); }
+    }
+    out.push(t);
+  }
+  return out;
+}
+const tagW = no => (2891 + 4725 + 556*String(no).length)/1000*7/72;   // Helvetica 7 pt, in inches
+
+// ---------- Preview ----------
+let scale = 1;
+function draw() {
+  const v = $('view'), bw = v.clientWidth, bh = v.clientHeight;
+  if (!photo || !L || !bw || L.n > MAXSHEETS) { v.innerHTML = ''; return; }
+  const T = tiles(L), m = S.mg, gap = Math.max(L.pw, L.ph)*.06, apart = S.view === 'S';
+  const at = t => apart ? [t.i*(L.pw+gap), t.j*(L.ph+gap)] : [t.gx - m, t.gy - m];
+  const last = at(T[T.length-1]), first = at(T[0]);
+  const fw = last[0] + L.pw - first[0], fh = last[1] + L.ph - first[1];
+  const topPad = 72, side = 22;
+  const sizeFor = pad => Math.max(.01, Math.min((bw - 2*side)/fw, (bh - topPad - pad)/fh));
+  const sizes = mm() ? [10, 50, 100, 500] : [1, 6, 12, 24], sqn = sizes.find(n => sizeFor(44)*n/per() >= 9.5) || sizes[3], sq = sqn/per();
+  const can = L.sx > .02 || L.sy > .02;
+  v.classList.toggle('move', can);
+  $('hint').textContent = ((apart ? 'What each page prints.' : S.ov > 0 && L.n > 1 ? 'Orange is the overlap.' : '') + ` One square is ${sqn} ${S.unit}.` + (can && L.n > 1 ? ' Drag the poster to move the seams.' : can ? ' Drag to move the poster on the sheet.' : '')).trim();
+  const botPad = $('hint').offsetHeight + 22;   // the hint can wrap to two lines
+  scale = sizeFor(botPad);
+  const k = 1/scale, vw = bw*k, vh = bh*k;
+  const vx = first[0] - (vw - fw)/2, vy = first[1] - topPad*k - (vh - (topPad+botPad)*k - fh)/2;
+  v.setAttribute('viewBox', [vx, vy, vw, vh].join(' '));
+  const img = (x, y, extra='') => `<image href="${photo.preview}" x="${x}" y="${y}" width="${L.W}" height="${L.H}" preserveAspectRatio="none" ${extra}/>`;
+  let s = `<defs><pattern id="g" width="${sq}" height="${sq}" patternUnits="userSpaceOnUse"><path d="M${sq} 0H0V${sq}" fill="none" stroke="#fff" stroke-opacity=".17" stroke-width="${k}"/></pattern><clipPath id="c"><rect width="${L.cw}" height="${L.ch}"/></clipPath></defs><rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="url(#g)"/>`;
+  const badge = (t, x, y) => { const r = 13*k; return `<circle cx="${x}" cy="${y}" r="${r}" fill="#14282b" stroke="#fff" stroke-width="${1.5*k}"/><text x="${x}" y="${y}" dy=".35em" text-anchor="middle" font-size="${14*k}" font-weight="700" fill="#fff">${t.no}</text>`; };
+  const small = Math.min(L.cw, L.ch)*scale < 34;
+  if (apart) for (const t of T) {
+    const [x, y] = at(t);
+    s += `<rect x="${x+3*k}" y="${y+4*k}" width="${L.pw}" height="${L.ph}" fill="#04262b" opacity=".55"/><rect x="${x}" y="${y}" width="${L.pw}" height="${L.ph}" fill="#fff"/><g transform="translate(${x+m} ${y+m})"><g clip-path="url(#c)">${img(t.x, t.y)}</g>`;
+    for (const [a,b,c,d] of t.lines) for (const [col, da] of [['#fff','none'],['#000','.08 .08']]) s += `<path d="M${a} ${b}L${c} ${d}" stroke="${col}" stroke-width="${Math.max(.014,k)}" stroke-dasharray="${da}"/>`;
+    for (const [a,b,no,rot] of t.tags) { const w = tagW(no) + .1; s += `<g transform="translate(${a} ${b}) rotate(${rot ? -90 : 0})"><rect x="${-w/2}" y="-.07" width="${w}" height=".14" fill="#fff"/><text y=".034" text-anchor="middle" font-family="Helvetica,Arial" font-size="${7/72}" fill="#000">Sheet ${no} goes here</text></g>`; }
+    s += '</g>' + (small ? '' : badge(t, x + m + 20*k, y + m + 20*k));
+  } else {
+    for (const t of T) s += `<rect x="${t.gx-m}" y="${t.gy-m}" width="${L.pw}" height="${L.ph}" fill="#fff" stroke="#9fb6b8" stroke-width="${k}"/>`;
+    s += img(L.x, L.y);
+    const X1 = L.nx*L.cw - (L.nx-1)*S.ov, Y1 = L.ny*L.ch - (L.ny-1)*S.ov;
+    if (S.ov > 0) {
+      for (let i = 1; i < L.nx; i++) s += `<rect x="${i*(L.cw-S.ov)}" y="0" width="${S.ov}" height="${Y1}" fill="#ff7347" fill-opacity=".5"/>`;
+      for (let j = 1; j < L.ny; j++) s += `<rect x="0" y="${j*(L.ch-S.ov)}" width="${X1}" height="${S.ov}" fill="#ff7347" fill-opacity=".5"/>`;
+    }
+    for (const t of T) s += `<rect x="${t.gx}" y="${t.gy}" width="${L.cw}" height="${L.ch}" fill="none" stroke="#fff" stroke-width="${1.5*k}"/>` + (small ? '' : badge(t, t.gx + L.cw/2, t.gy + L.ch/2));
+  }
+  v.innerHTML = s;
+}
+
+// ---------- Controls ----------
+const NUM = {pct:[1,2000], cpw:[2,60], cph:[2,60], ov:[0,6], mg:[0,2]};
+function render(from) {
+  const set = (id, val) => { if (id !== from) $(id).value = val; };
+  for (const id of ['cpw','cph','ov','mg']) set(id, r2(S[id]*per()));
+  document.querySelectorAll('.u').forEach(e => e.textContent = S.unit);
+  $('uIn').setAttribute('aria-pressed', !mm()); $('uMm').setAttribute('aria-pressed', mm());
+  $('ov').step = mm() ? 1 : .125; $('mg').step = mm() ? 1 : .05;
+  set('pct', r2(S.pct)); set('slide', S.pct); set('paper', S.paper); set('orient', S.orient);
+  $('marks').checked = S.marks; $('custom').hidden = S.paper !== 'custom';
+  $('vA').setAttribute('aria-pressed', S.view !== 'S'); $('vS').setAttribute('aria-pressed', S.view === 'S');
+  if (!photo) return;
+  const w0 = photo.w/photo.dpi, h0 = photo.h/photo.dpi;
+  set('w', len(w0*S.pct/100)); set('h', len(h0*S.pct/100)); set('dpi', r2(photo.dpi));
+  $('info').textContent = `${photo.name}: ${photo.w} × ${photo.h} px. 100% is ${len(w0)} × ${len(h0)} ${S.unit} at ${r2(photo.dpi)} dpi${photo.note}.`;
+  L = layout();
+  const sum = $('sum'), eff = photo.dpi*100/S.pct; let bad = '';
+  if (!L) bad = 'The overlap and margin leave no room on this paper.';
+  else if (L.n > MAXSHEETS) bad = `That needs ${L.n} sheets. The limit is ${MAXSHEETS}.`;
+  sum.className = bad ? 'bad' : '';
+  sum.textContent = bad || `${L.n} ${L.n > 1 ? 'sheets' : 'sheet'}, ${L.pw > L.ph ? 'landscape' : 'portrait'}, prints at ${Math.round(eff)} dpi${eff < 100 ? ' (soft up close)' : ''}`;
+  $('save').disabled = !!bad || busy;
+  if (L && !bad) {
+    const sides = [L.nx > 1 && 'left', L.ny > 1 && 'top'].filter(Boolean).join(' or ');
+    const st = ['Print at “Actual size” or 100%, never “Fit to page”.'];
+    if (L.n > 1) {
+      if (S.mg > 0) st.push(`Cut the white edge off the ${sides} of a sheet wherever it meets an earlier sheet.`);
+      st.push(S.ov > 0 ? 'In number order, lay each sheet over the one before so the picture matches' + (S.marks ? ', with its cut edge on the dashed line. It hides the line and the label.' : '.') : 'Butt the sheets edge to edge in number order.');
+      st.push('Tape the seams from behind, then trim the outside.');
+    } else st.push('Trim the outside.');
+    $('steps').replaceChildren(...st.map(t => Object.assign(document.createElement('li'), {textContent: t})));
+  }
+  $('center').hidden = S.px === .5 && S.py === .5;
+  draw();
+}
+let busy = false;
+const change = from => { $('msg').textContent = ''; keep(); render(from); };
+for (const id in NUM) $(id).addEventListener('input', e => { const n = e.target.valueAsNumber/(id === 'pct' ? 1 : per()), [a, b] = NUM[id]; if (n >= a && n <= b) { S[id] = n; change(id); } });
+$('slide').addEventListener('input', e => { S.pct = +e.target.value; change('slide'); });
+for (const [id, side] of [['w','w'],['h','h']]) $(id).addEventListener('input', e => { const p = e.target.valueAsNumber/per()*photo?.dpi/photo?.[side]*100; if (p >= 1 && p <= 2000) { S.pct = p; change(id); } });
+$('dpi').addEventListener('input', e => { const n = e.target.valueAsNumber; if (photo && n >= 10 && n <= 2400) { photo.dpi = n; photo.note = ', set by you'; change('dpi'); } });
+for (const id of ['pct','w','h','cpw','cph','ov','mg','dpi']) $(id).addEventListener('change', () => render());   // an out-of-range entry goes back to the value in use
+for (const id of ['paper','orient']) $(id).addEventListener('change', e => { S[id] = e.target.value; change(); });
+$('marks').addEventListener('change', e => { S.marks = e.target.checked; change(); });
+$('uIn').onclick = () => { S.unit = 'in'; change(); };
+$('uMm').onclick = () => { S.unit = 'mm'; change(); };
+$('vA').onclick = () => { S.view = 'A'; change(); };
+$('vS').onclick = () => { S.view = 'S'; change(); };
+$('center').onclick = () => { S.px = S.py = .5; change(); };
+$('reset').onclick = () => { S = {...DEF, pct: 100, unit: S.unit, view: S.view}; change(); };
+$('fits').innerHTML = [1,2,4,6,9].map(n => `<button type="button" data-n="${n}" aria-label="Largest that fits on up to ${n} ${n > 1 ? 'sheets' : 'sheet'}">${n}</button>`).join('');
+$('fits').onclick = e => { const n = +e.target.dataset.n; if (n && photo) { const p = largest(n); if (p >= 1) { S.pct = Math.min(2000, p); S.px = S.py = .5; change(); } } };
+$('paper').innerHTML = Object.entries(PAPERS).map(([k, p]) => `<option value="${k}">${p[0]}</option>`).join('');
+
+// Drag or arrow keys slide the poster inside the spare paper
+const nudge = (dx, dy) => { if (!L) return; const c = n => Math.min(1, Math.max(0, n)); if (L.sx > .02) S.px = c(S.px + dx/L.sx); if (L.sy > .02) S.py = c(S.py + dy/L.sy); render(); };
+let drag = null;
+$('view').addEventListener('pointerdown', e => { if (!$('view').classList.contains('move')) return; drag = [e.clientX, e.clientY]; $('view').setPointerCapture(e.pointerId); });
+$('view').addEventListener('pointermove', e => { if (!drag) return; nudge((e.clientX - drag[0])/scale, (e.clientY - drag[1])/scale); drag = [e.clientX, e.clientY]; });
+for (const x of ['pointerup','pointercancel']) $('view').addEventListener(x, () => drag = null);
+$('view').addEventListener('keydown', e => { const d = {ArrowLeft:[-.1,0], ArrowRight:[.1,0], ArrowUp:[0,-.1], ArrowDown:[0,.1]}[e.key]; if (d) { e.preventDefault(); nudge(...d); } });
+
+// ---------- Reading a photo ----------
+function readJpeg(b) {   // size, resolution, rotation and color profile, straight from the file
+  const d = new DataView(b.buffer, b.byteOffset, b.length), o = {orient: 1, dpis: []}, icc = [];
+  const str = (p, n) => String.fromCharCode(...b.subarray(p, p+n));
+  let p = 2;
+  while (p + 4 <= b.length) {
+    if (b[p] !== 0xFF) break;
+    const k = b[p+1]; if (k === 0xFF) { p++; continue; }
+    if (k === 0xDA || k === 0xD9) break;
+    const len = d.getUint16(p+2), q = p + 4;
+    if (k === 0xE0 && str(q,4) === 'JFIF') { const u = b[q+7], x = d.getUint16(q+8); if (u === 1) o.dpis.push(x); if (u === 2) o.dpis.push(x*2.54); }
+    if (k === 0xE1 && str(q,4) === 'Exif') try {
+      const t = q + 6, le = b[t] === 0x49, i0 = t + d.getUint32(t+4, le); let x = 0, u = 2;
+      for (let i = 0, n = d.getUint16(i0, le); i < n; i++) { const e = i0 + 2 + i*12, tag = d.getUint16(e, le);
+        if (tag === 0x112) o.orient = d.getUint16(e+8, le);
+        if (tag === 0x128) u = d.getUint16(e+8, le);
+        if (tag === 0x11A) { const r = t + d.getUint32(e+8, le); x = d.getUint32(r, le)/d.getUint32(r+4, le); } }
+      if (x) o.dpis.push(u === 3 ? x*2.54 : x);
+    } catch {}
+    if (k === 0xE2 && str(q,11) === 'ICC_PROFILE') icc[b[q+12]] = b.subarray(q+14, p+2+len);
+    if (k >= 0xC0 && k <= 0xCF && ![0xC4,0xC8,0xCC].includes(k)) { o.bits = b[q]; o.h = d.getUint16(q+1); o.w = d.getUint16(q+3); o.comps = b[q+5]; o.sof = k; }
+    p += 2 + len;
+  }
+  const parts = icc.filter(Boolean);
+  if (parts.length) { const all = new Uint8Array(parts.reduce((n, a) => n + a.length, 0)); let i = 0; for (const a of parts) { all.set(a, i); i += a.length; }
+    if (String.fromCharCode(...all.subarray(16,20)) === (o.comps === 1 ? 'GRAY' : 'RGB ')) o.icc = all; }
+  if (!(o.orient >= 1 && o.orient <= 8)) o.orient = 1;
+  return o;
+}
+function pngDpi(b) {
+  const d = new DataView(b.buffer, b.byteOffset, b.length);
+  for (let p = 8; p + 12 <= b.length;) { const n = d.getUint32(p), t = String.fromCharCode(...b.subarray(p+4, p+8));
+    if (t === 'pHYs' && b[p+16] === 1) return [d.getUint32(p+8)*.0254];
+    if (t === 'IDAT') break; p += 12 + n; }
+  return [];
+}
+const toCanvas = (img, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, w, h); return c; };
+const toJpeg = (c, q) => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('too large')), 'image/jpeg', q));
+async function load(blob, name, dpi) {
+  $('err').textContent = ''; $('msg').textContent = '';
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image(); img.src = url;
+    try { await img.decode(); } catch { throw new Error(`This browser can’t open ${name}. Save it as a JPG or PNG and try again.`); }
+    const w = img.naturalWidth, h = img.naturalHeight;
+    if (!w || !h) throw new Error(`${name} has no pixel size. Save it as a JPG or PNG and try again.`);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const isJ = bytes[0] === 0xFF && bytes[1] === 0xD8, meta = isJ ? readJpeg(bytes) : {dpis: bytes[0] === 0x89 ? pngDpi(bytes) : []};
+    const turned = meta.orient > 4, sizeOk = turned ? meta.w === h && meta.h === w : meta.w === w && meta.h === h;
+    let pdf;
+    if (isJ && sizeOk && meta.bits === 8 && (meta.comps === 3 || meta.comps === 1) && meta.sof <= 0xC2) pdf = {...meta, bytes};   // the original JPEG goes in untouched
+    else { let j; try { j = await toJpeg(toCanvas(img, w, h), .95); } catch { throw new Error(`${name} is too large for this browser to convert. Save it as a JPG and try again.`); }
+      pdf = {bytes: new Uint8Array(await j.arrayBuffer()), w, h, comps: 3, orient: 1}; }
+    const f = Math.min(1, 2200/Math.max(w, h));
+    const prev = URL.createObjectURL(await toJpeg(toCanvas(img, Math.max(1, Math.round(w*f)), Math.max(1, Math.round(h*f))), .88));
+    const real = meta.dpis.find(x => x >= 30 && x <= 5000 && Math.round(x) !== 72), tag = meta.dpis.some(x => Math.round(x) === 72);
+    if (photo) URL.revokeObjectURL(photo.preview);
+    photo = {name, w, h, dpi: dpi || real || 300, note: dpi || real ? '' : tag ? ' (the file only has the 72 dpi placeholder)' : ' (assumed, the file doesn’t say)', preview: prev, pdf};
+    S.px = S.py = .5; render();
+  } catch (e) { $('err').textContent = e.message; }
+  finally { URL.revokeObjectURL(url); }
+}
+const take = f => f && load(f, f.name || 'Pasted photo');
+$('open').onclick = () => $('file').click();
+$('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); take(e.dataTransfer.files[0]); });
+addEventListener('paste', e => take([...e.clipboardData.files].find(f => f.type.startsWith('image/'))));
+
+// ---------- Writing the PDF: the photo is stored once and each page shows its own part ----------
+function makePdf() {
+  const P = photo.pdf, enc = new TextEncoder(), parts = [], off = []; let pos = 0;
+  const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); pos += b.length; };
+  const obj = (n, head, data) => { off[n] = pos; add(`${n} 0 obj\n`); if (data) { add(`<<${head}/Length ${data.length}>>\nstream\n`); add(data); add('\nendstream'); } else add(head); add('\nendobj\n'); };
+  const f = n => (n*72).toFixed(3), T = tiles(L), page = i => 6 + i*2;
+  add('%PDF-1.4\n'); add(new Uint8Array([37,226,227,207,211,10]));
+  obj(1, '<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>>>');
+  obj(2, `<</Type/Pages/Count ${T.length}/Kids[${T.map((_, i) => page(i) + ' 0 R').join(' ')}]>>`);
+  const dev = P.comps === 1 ? '/DeviceGray' : '/DeviceRGB';
+  obj(3, `/Type/XObject/Subtype/Image/Width ${P.w}/Height ${P.h}/BitsPerComponent 8/Filter/DCTDecode/ColorSpace ${P.icc ? '[/ICCBased 5 0 R]' : dev}`, P.bytes);
+  obj(4, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>');
+  if (P.icc) obj(5, `/N ${P.comps}/Alternate${dev}`, P.icc); else obj(5, 'null');
+  T.forEach((t, i) => {
+    const X = S.mg + t.x, Y = L.ph - S.mg - t.y - L.H, W = L.W, H = L.H;   // PDF measures up from the bottom
+    const M = {1:[W,0,0,H,X,Y], 2:[-W,0,0,H,X+W,Y], 3:[-W,0,0,-H,X+W,Y+H], 4:[W,0,0,-H,X,Y+H], 5:[0,-H,-W,0,X+W,Y+H], 6:[0,-H,W,0,X,Y+H], 7:[0,H,W,0,X,Y], 8:[0,H,-W,0,X+W,Y]}[P.orient];
+    let c = `q ${f(S.mg)} ${f(S.mg)} ${f(L.cw)} ${f(L.ch)} re W n ${M.map(f).join(' ')} cm /I Do Q\n`;
+    const px = x => f(S.mg + x), py = y => f(L.ph - S.mg - y);
+    for (const [a,b,d,e] of t.lines) for (const s of ['1 G [] 0 d','0 G [5.76 5.76] 0 d']) c += `${s} 1 w ${px(a)} ${py(b)} m ${px(d)} ${py(e)} l S\n`;
+    for (const [a,b,no,rot] of t.tags) { const w = tagW(no);
+      c += `q ${rot ? '0 1 -1 0' : '1 0 0 1'} ${px(a)} ${py(b)} cm 1 g ${f(-w/2-.05)} ${f(-.07)} ${f(w+.1)} ${f(.14)} re f 0 g BT /F 7 Tf ${f(-w/2)} ${f(-.034)} Td (Sheet ${no} goes here) Tj ET Q\n`; }
+    obj(page(i), `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${f(L.pw)} ${f(L.ph)}]/Resources<</XObject<</I 3 0 R>>/Font<</F 4 0 R>>>>/Contents ${page(i)+1} 0 R>>`);
+    obj(page(i)+1, '', enc.encode(c));
+  });
+  const start = pos, n = off.length;
+  add(`xref\n0 ${n}\n0000000000 65535 f \n` + off.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<</Size ${n}/Root 1 0 R>>\nstartxref\n${start}\n%%EOF\n`);
+  return new Blob(parts, {type: 'application/pdf'});
+}
+$('save').onclick = async () => {
+  if (!photo || !L || busy) return;
+  const filename = `${photo.name.replace(/\.[^.]+$/, '')}_${r2(S.pct)}pct_${L.n}${L.n > 1 ? 'sheets' : 'sheet'}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
+  busy = true; $('save').disabled = true; $('msg').className = ''; $('msg').textContent = 'Making the PDF…';
+  await new Promise(r => setTimeout(r, 30));   // let the message show first
+  try {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(makePdf()); a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $('msg').textContent = `Sent to your browser’s downloads as ${filename}`;
+  } catch { $('msg').className = 'bad'; $('msg').textContent = 'The PDF could not be made. Try a smaller photo.'; }
+  busy = false; $('save').disabled = !L || L.n > MAXSHEETS;
+};
+
+// ---------- Sample picture, drawn here so the page opens ready to try ----------
+function sample() {
+  const c = document.createElement('canvas'); c.width = 1800; c.height = 2700; const x = c.getContext('2d');
+  const g = (y0, y1, a, b) => { const q = x.createLinearGradient(0, y0, 0, y1); q.addColorStop(0, a); q.addColorStop(1, b); return q; };
+  const blob = (col, d) => { x.fillStyle = col; x.fill(new Path2D(d)); };
+  x.fillStyle = g(0, 1900, '#2f8f97', '#8cc4b4'); x.fillRect(0, 0, 1800, 2700);
+  x.fillStyle = g(1900, 2700, '#e0a13c', '#b86d24'); x.fillRect(0, 1900, 1800, 800);
+  blob('#8d4f1b', 'M700 2480C900 2400 1500 2400 1700 2500C1500 2590 900 2600 700 2480Z');
+  x.lineCap = 'round'; x.lineWidth = 22;
+  const F = [[560,760,250,'#e4472f','#a52a20'],[1180,560,290,'#f0683c','#b93a22'],[900,1120,230,'#f4b63f','#c97d1e'],[1380,1080,200,'#d9486a','#96264a'],[390,1230,180,'#f7d9b8','#dba57c'],[820,360,170,'#6b4fa0','#46307a']];
+  for (const [a, b] of F) { x.strokeStyle = '#1f5a45'; x.stroke(new Path2D(`M${a} ${b}Q${(a+900)/2} ${b+600} 900 1850`)); }
+  for (const [a, b, r] of [[420,1560,1],[1420,1500,-1],[1240,1420,-1]]) blob('#2c7355', `M900 1800Q${a+r*60} ${b-190} ${a} ${b}Q${a+r*200} ${b+190} 900 1800Z`);
+  for (const [a, b, r, col, dk] of F) {
+    for (let i = 0; i < 6; i++) { x.save(); x.translate(a, b); x.rotate(i*Math.PI/3 + r); x.fillStyle = i % 2 ? col : dk; x.beginPath(); x.ellipse(0, -r*.52, r*.44, r*.52, 0, 0, 7); x.fill(); x.restore(); }
+    x.fillStyle = '#2a1a2e'; x.beginPath(); x.arc(a, b, r*.24, 0, 7); x.fill();
+    x.fillStyle = '#f6cf62'; for (let i = 0; i < 10; i++) { x.beginPath(); x.arc(a + Math.cos(i*.628)*r*.3, b + Math.sin(i*.628)*r*.3, r*.035, 0, 7); x.fill(); }
+  }
+  blob('#23456e', 'M640 1760H1160C1130 1900 1330 2030 1290 2270C1260 2440 1110 2500 900 2500C690 2500 540 2440 510 2270C470 2030 670 1900 640 1760Z');
+  blob('#17304f', 'M1010 1760H1160C1130 1900 1330 2030 1290 2270C1260 2440 1110 2500 900 2500C1120 2400 1130 2060 1010 1760Z');
+  x.strokeStyle = '#7fb2d6'; x.lineWidth = 26; x.stroke(new Path2D('M690 1960C590 2070 590 2200 620 2300'));
+  blob('#305a8c', 'M610 1720H1190V1790H610Z');
+  return c;
+}
+const ro = new ResizeObserver(() => draw()); ro.observe($('mat'));
+render();
+toJpeg(sample(), .93).then(b => { if (!photo) load(b, 'Sample picture', 300); });
+}
+</script>
+</body>
+</html>
