@@ -3,17 +3,19 @@
 Print a photo as a big poster on ordinary paper. Open a picture, choose how large you want it,
 check the preview, and save a PDF with one page per sheet, ready to print, trim and tape together.
 
+**[Open Poster Tiler in your browser](https://cephalopod-ay.github.io/poster-tiler/)**, or download it and use it offline.
+
 It is **one HTML file**. Nothing to install, works offline, and your photos never leave your computer.
 
 ![Poster Tiler with a sample picture split across four Letter sheets](docs/screenshot.png)
 
 ## Use it
 
-1. Download [`index.html`](index.html) (or **Code → Download ZIP** and unzip it).
-2. Double-click it. It opens in your web browser.
-3. Click **Open a photo**, or drag or paste one in.
-4. Set the size, paper and overlap, then click **Save PDF**.
-5. Print the PDF at **Actual size** or **100%**, never "Fit to page".
+1. Open the [web version](https://cephalopod-ay.github.io/poster-tiler/). Or, to keep your own
+   offline copy, download [`index.html`](index.html) and double-click it.
+2. Click **Open a photo**, or drag or paste one in.
+3. Set the size, paper and overlap, then click **Save PDF**.
+4. Print the PDF at **Actual size** or **100%**, never "Fit to page".
 
 ## What you can set
 
@@ -60,8 +62,12 @@ Windows should work but have not been tested yet;
 
 ## Privacy
 
-There is no server. The page tells the browser to block every network request
+Your photo is opened, split and saved by your own browser. It is never uploaded, in the web version
+or the downloaded one. The page tells the browser to block every network request
 (`Content-Security-Policy: default-src 'none'`), so it cannot send your photo anywhere.
+
+The web version is hosted on GitHub Pages. GitHub delivers the page and, like any web host, can see
+that you visited, but it never receives your photos.
 
 ## How it works
 
