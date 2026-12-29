@@ -55,7 +55,8 @@ the PDF again.
 ## Browsers
 
 Needs a browser from about mid-2024 or later. Tested in Chrome and Firefox on macOS. Safari and
-Windows should work but have not been tested yet; reports are welcome.
+Windows should work but have not been tested yet;
+[reports are welcome](https://github.com/cephalopod-ay/poster-tiler/issues).
 
 ## Privacy
 
@@ -67,6 +68,12 @@ There is no server. The page tells the browser to block every network request
 Everything is in [`index.html`](index.html), in plain JavaScript with no libraries and no build
 step. One layout function works out the sheets, and both the preview and the PDF are drawn from it,
 so they always match. The PDF stores the photo once, and each page shows its own part.
+
+## Feedback and contributing
+
+Found a bug or have an idea? [Open an issue](https://github.com/cephalopod-ay/poster-tiler/issues).
+Issues are public, so please don't attach private photos. To change the code, see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Similar tools
 

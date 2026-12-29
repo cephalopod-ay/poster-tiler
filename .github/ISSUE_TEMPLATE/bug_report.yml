@@ -1,0 +1,59 @@
+name: Bug report
+description: Something doesn't work or doesn't print right
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. **Issues are public, so please don't attach private photos.**
+        If it also happens with the sample picture, a screenshot of that is perfect.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you did, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it go wrong?
+      options:
+        - Opening a photo
+        - The preview or settings
+        - Saving the PDF
+        - The printed sheets
+        - Somewhere else
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Safari 18, Chrome 143, Firefox 146…
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer or device
+      placeholder: Windows 11, macOS 15, Ubuntu 24.04, iPad…
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings
+      description: Copy what the app shows. Leave out anything you don't know.
+      value: |
+        Photo size in pixels, and file type (JPG, PNG…):
+        Percent of original:
+        Paper size and direction:
+        Overlap:
+        Printer margin:
+  - type: input
+    id: printing
+    attributes:
+      label: If it's about printing
+      description: Which app did you print from, and was the scale set to Actual size or 100%?
+      placeholder: Preview, 100%
