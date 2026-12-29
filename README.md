@@ -28,8 +28,8 @@ It is **one HTML file**. Nothing to install, works offline, and your photos neve
 - **Overlap:** how much neighboring sheets share, so there are no gaps when you tape them.
 - **Printer margin:** the edge your printer can't reach. The picture stays inside it, so the
   overlap is never cut short.
-- **Alignment guides:** a dashed line and a "Sheet 2 goes here" label, printed in the overlap where
-  the next sheet covers them.
+- **Alignment guides:** a dashed line and a label such as "Sheet 2 starts 1/8 in above this line",
+  printed in the overlap where the next sheet hides them.
 - **Seams:** drag the poster in the preview to move a seam off a face or other detail.
 
 Settings are remembered in your browser. The photo is not.
@@ -37,8 +37,8 @@ Settings are remembered in your browser. The photo is not.
 ## Putting the poster together
 
 1. Cut the white edge off the top or left of a sheet wherever it meets an earlier sheet.
-2. In page order, lay each sheet over the one before so the picture matches. Its edge just covers
-   the dashed line.
+2. In page order, lay each sheet over the one before so the picture matches. Its edge goes just
+   above or left of the dashed line, as the label says, so the line is hidden.
 3. Tape the seams from behind, then trim the outside.
 
 If your printer cuts off part of the picture or the dashed line, raise **Printer margin** and save

@@ -174,22 +174,27 @@ function largest(max) {
   return Math.floor(best*1000)/10;
 }
 function tiles(l) {
-  const out = [], mid = (a, b, max, no) => { const r = tagW(no)/2 + .06; return Math.max(r, Math.min(max - r, (a+b)/2)); };   // keeps a label inside the sheet
+  const out = [], mid = (a, b, max, s) => { const r = tagW(s)/2 + .06; return Math.max(r, Math.min(max - r, (a+b)/2)); };   // keeps a label inside the sheet
   for (let j = 0; j < l.ny; j++) for (let i = 0; i < l.nx; i++) {
     const gx = i*(l.cw - S.ov), gy = j*(l.ch - S.ov), x = l.x - gx, y = l.y - gy;   // poster corner inside this sheet's printable area
     const x0 = Math.max(0, x), x1 = Math.min(l.cw, x + l.W), y0 = Math.max(0, y), y1 = Math.min(l.ch, y + l.H);
     const t = {i, j, no: j*l.nx + i + 1, gx, gy, x, y, lines: [], tags: []};
     if (S.marks && S.ov >= .03) {   // thinner than this, a line would not fit
-      const R = l.cw - S.ov + .01, B = l.ch - S.ov + .01;   // just inside the overlap, so the next sheet hides it
-      if (i < l.nx-1) { t.lines.push([R, y0, R, y1]); if (S.ov >= TAG) t.tags.push([l.cw - S.ov/2, mid(y0, y1, l.ch, t.no+1), t.no+1, 1]); }
-      if (j < l.ny-1) { t.lines.push([x0, B, x1, B]); if (S.ov >= TAG) t.tags.push([mid(x0, x1, l.cw, t.no+l.nx), l.ch - S.ov/2, t.no+l.nx, 0]); }
+      const d = Math.min(INSET, S.ov/2), R = l.cw - S.ov + d, B = l.ch - S.ov + d;   // a little inside the overlap, so the next sheet hides it even if cut or placed slightly off
+      const right = tag(t.no+1, l.ch), below = tag(t.no+l.nx, l.cw);
+      if (i < l.nx-1) { t.lines.push([R, y0, R, y1]); if (S.ov >= TAG) t.tags.push([l.cw - S.ov/2, mid(y0, y1, l.ch, right), right, 1]); }
+      if (j < l.ny-1) { t.lines.push([x0, B, x1, B]); if (S.ov >= TAG) t.tags.push([mid(x0, x1, l.cw, below), l.ch - S.ov/2, below, 0]); }
     }
     out.push(t);
   }
   return out;
 }
 const TAG = .15;   // smallest overlap a label fits in
-const tagW = no => (2891 + 4725 + 556*String(no).length)/1000*7/72;   // Helvetica 7 pt, in inches
+const INSET = .125;   // how far the dashed line sits inside the next sheet's edge
+const inText = () => S.ov >= 2*INSET ? mm() ? '3 mm' : '1/8 in' : '';   // empty when the overlap is too small for the full distance
+const HELV = {' ':278, '/':278, S:667, b:556, c:500, i:222, l:222, m:833, r:333, s:500, t:278, v:500};   // letter widths; the rest used here are 556
+const tagW = s => [...s].reduce((w, c) => w + (HELV[c] || 556), 0)/1000*7/72;   // 7 pt, in inches
+const tag = (no, room) => { const s = `Sheet ${no} starts ${inText()} above this line`; return inText() && tagW(s) + .12 <= room ? s : `Sheet ${no} goes here`; };
 
 // ---------- Preview ----------
 let scale = 1;
@@ -219,7 +224,7 @@ function draw() {
     const [x, y] = at(t);
     s += `<rect x="${x+3*k}" y="${y+4*k}" width="${L.pw}" height="${L.ph}" fill="#04262b" opacity=".55"/><rect x="${x}" y="${y}" width="${L.pw}" height="${L.ph}" fill="#fff"/><g transform="translate(${x+m} ${y+m})"><g clip-path="url(#c)">${img(t.x, t.y)}</g>`;
     for (const [a,b,c,d] of t.lines) for (const [col, da] of [['#fff','none'],['#000','.08 .08']]) s += `<path d="M${a} ${b}L${c} ${d}" stroke="${col}" stroke-width="${Math.max(.014,k)}" stroke-dasharray="${da}"/>`;
-    for (const [a,b,no,rot] of t.tags) { const w = tagW(no) + .1; s += `<g transform="translate(${a} ${b}) rotate(${rot ? -90 : 0})"><rect x="${-w/2}" y="-.07" width="${w}" height=".14" fill="#fff"/><text y=".034" text-anchor="middle" font-family="Helvetica,Arial" font-size="${7/72}" fill="#000">Sheet ${no} goes here</text></g>`; }
+    for (const [a,b,txt,rot] of t.tags) { const w = tagW(txt) + .1; s += `<g transform="translate(${a} ${b}) rotate(${rot ? -90 : 0})"><rect x="${-w/2}" y="-.07" width="${w}" height=".14" fill="#fff"/><text y=".034" text-anchor="middle" font-family="Helvetica,Arial" font-size="${7/72}" fill="#000">${txt}</text></g>`; }
     s += '</g>' + (small ? '' : badge(t, x + m + 20*k, y + m + 20*k));
   } else {
     for (const t of T) s += `<rect x="${t.gx-m}" y="${t.gy-m}" width="${L.pw}" height="${L.ph}" fill="#fff" stroke="#9fb6b8" stroke-width="${k}"/>`;
@@ -260,7 +265,7 @@ function render(from) {
     const st = ['Print at “Actual size” or 100%, never “Fit to page”.' + (L.n > 1 ? ' Page 1 is sheet 1.' : '')];
     if (L.n > 1) {
       if (S.mg > 0) st.push(S.ov > 0 ? `Cut the white edge off the ${sides} of a sheet wherever it meets an earlier sheet.` : 'Cut the white edge off every side that meets another sheet.');
-      st.push(S.ov > 0 ? 'In page order, lay each sheet over the one before so the picture matches.' + (S.marks && S.ov >= .03 ? ' Its edge just covers the dashed line' + (S.ov >= TAG ? ' and the label.' : '.') : '') : 'Butt the sheets edge to edge in page order.');
+      st.push(S.ov > 0 ? 'In page order, lay each sheet over the one before so the picture matches.' + (S.marks && S.ov >= .03 ? (inText() ? ` Its edge goes ${inText()} ${[L.ny > 1 && 'above', L.nx > 1 && 'left of'].filter(Boolean).join(' or ')} the dashed line, so the line is hidden.` : ' It should hide the dashed line.') : '') : 'Butt the sheets edge to edge in page order.');
       st.push('Tape the seams from behind, then trim the outside.');
     } else st.push('Trim the outside.');
     $('steps').replaceChildren(...st.map(t => Object.assign(document.createElement('li'), {textContent: t})));
@@ -413,8 +418,8 @@ function makePdf() {
     let c = `q ${f(S.mg)} ${f(S.mg)} ${f(L.cw)} ${f(L.ch)} re W n ${M.map(f).join(' ')} cm /I Do Q\n`;
     const px = x => f(S.mg + x), py = y => f(L.ph - S.mg - y);
     for (const [a,b,d,e] of t.lines) for (const s of ['1 G [] 0 d','0 G [5.76 5.76] 0 d']) c += `${s} 1 w ${px(a)} ${py(b)} m ${px(d)} ${py(e)} l S\n`;
-    for (const [a,b,no,rot] of t.tags) { const w = tagW(no);
-      c += `q ${rot ? '0 1 -1 0' : '1 0 0 1'} ${px(a)} ${py(b)} cm 1 g ${f(-w/2-.05)} ${f(-.07)} ${f(w+.1)} ${f(.14)} re f 0 g BT /F 7 Tf ${f(-w/2)} ${f(-.034)} Td (Sheet ${no} goes here) Tj ET Q\n`; }
+    for (const [a,b,txt,rot] of t.tags) { const w = tagW(txt);
+      c += `q ${rot ? '0 1 -1 0' : '1 0 0 1'} ${px(a)} ${py(b)} cm 1 g ${f(-w/2-.05)} ${f(-.07)} ${f(w+.1)} ${f(.14)} re f 0 g BT /F 7 Tf ${f(-w/2)} ${f(-.034)} Td (${txt}) Tj ET Q\n`; }
     obj(page(i), `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${f(L.pw)} ${f(L.ph)}]/Resources<</XObject<</I 3 0 R>>/Font<</F 4 0 R>>>>/Contents ${page(i)+1} 0 R>>`);
     obj(page(i)+1, '', enc.encode(c));
   });
