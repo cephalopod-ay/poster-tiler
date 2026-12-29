@@ -3,7 +3,7 @@
 Print a photo as a big poster on ordinary paper. Open a picture, choose how large you want it,
 check the preview, and save a PDF with one page per sheet, ready to print, trim and tape together.
 
-**[Open Poster Tiler in your browser](https://cephalopod-ay.github.io/poster-tiler/)**, or download it and use it offline.
+**[Open Poster Tiler in your browser](https://cephalopod-ay.github.io/poster-tiler/)**, or [download it](https://github.com/cephalopod-ay/poster-tiler/archive/refs/heads/main.zip) and use it offline.
 
 It is **one HTML file**. Nothing to install, works offline, and your photos never leave your computer.
 
@@ -12,8 +12,10 @@ It is **one HTML file**. Nothing to install, works offline, and your photos neve
 ## Use it
 
 1. Open the [web version](https://cephalopod-ay.github.io/poster-tiler/). Or, to keep your own
-   offline copy, open [`index.html`](index.html) here, click **Download raw file**, and
-   double-click the downloaded file.
+   offline copy, **[download the ZIP](https://github.com/cephalopod-ay/poster-tiler/archive/refs/heads/main.zip)**,
+   unzip it, and double-click `index.html`.<br>
+   Want only that one file? Open [`index.html`](index.html) here and click the
+   <img src="docs/download-icon.svg" width="16" height="16" alt="download icon"> button (**Download raw file**) above the code, on the right.
 2. Click **Open a photo**, or drag or paste one in.
 3. Set the size, paper and overlap, then click **Save PDF**.
 4. Print the PDF at **Actual size** or **100%**, never "Fit to page".
