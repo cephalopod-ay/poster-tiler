@@ -27,8 +27,9 @@ you spend time on it.
 
 - **One file.** The app stays a single `index.html` that people can download and double-click.
 - **No libraries and no build step.** Plain HTML, CSS and JavaScript.
-- **No network requests.** Photos must never leave the computer, so the `Content-Security-Policy`
-  line at the top of the file stays as it is.
+- **Nothing leaves the computer.** No network requests, forms, WebRTC, or links and redirects that
+  carry data. The `Content-Security-Policy` line at the top of the file stays as it is, but it
+  can't block all of these, so every change is checked for them.
 - **The preview and the PDF must match.** Both are drawn from the same `layout()` and `tiles()`
   functions. Change the layout there, not in only one of them.
 - **Inches inside.** Every length is stored in inches. Millimeters are only for showing and typing.

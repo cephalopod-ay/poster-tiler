@@ -12,7 +12,8 @@ It is **one HTML file**. Nothing to install, works offline, and your photos neve
 ## Use it
 
 1. Open the [web version](https://cephalopod-ay.github.io/poster-tiler/). Or, to keep your own
-   offline copy, download [`index.html`](index.html) and double-click it.
+   offline copy, open [`index.html`](index.html) here, click **Download raw file**, and
+   double-click the downloaded file.
 2. Click **Open a photo**, or drag or paste one in.
 3. Set the size, paper and overlap, then click **Save PDF**.
 4. Print the PDF at **Actual size** or **100%**, never "Fit to page".
@@ -49,25 +50,29 @@ the PDF again.
   so. You can change it under **Photo resolution**.
 - **Sharpness.** The app shows the dpi you will actually print at. Around 150 or more looks good up
   close; big posters seen from a distance can go lower.
-- **Quality.** Ordinary JPEGs go into the PDF untouched, with their color profile. PNG, WebP and
-  CMYK pictures are converted to high-quality JPEG first, and transparent areas become white.
+- **Quality.** Ordinary JPEGs go into the PDF without being compressed again, with their color
+  profile. PNG, WebP and CMYK pictures are converted to high-quality JPEG first, and transparent
+  areas become white.
 - **HEIC photos** only open in browsers that can read them. If yours can't, save the photo as a JPG.
 - **Limit:** 200 sheets.
 
 ## Browsers
 
-Needs a browser from about mid-2024 or later. Tested in Chrome and Firefox on macOS. Safari and
-Windows should work but have not been tested yet;
+Needs a browser from about mid-2024 or later. Tested on macOS in Chrome, Firefox and WebKit (the
+engine behind Safari). Windows and real phones have not been tested yet;
 [reports are welcome](https://github.com/cephalopod-ay/poster-tiler/issues).
 
 ## Privacy
 
-Your photo is opened, split and saved by your own browser. It is never uploaded, in the web version
-or the downloaded one. The page tells the browser to block every network request
-(`Content-Security-Policy: default-src 'none'`), so it cannot send your photo anywhere.
+Your photo is opened, split and saved by your own browser. The app has no code that sends it
+anywhere, in the web version or the downloaded one. As a safety net, the page also carries a
+`Content-Security-Policy` that tells the browser not to load or send data for it.
+
+The saved PDF contains the picture, but not the hidden details photos often carry, such as where
+it was taken, the camera, or comments.
 
 The web version is hosted on GitHub Pages. GitHub delivers the page and, like any web host, can see
-that you visited, but it never receives your photos.
+that you visited, but it does not receive your photos.
 
 ## How it works
 

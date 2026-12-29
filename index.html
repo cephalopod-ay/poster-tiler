@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- Works offline from this one file. The next line makes the browser block every network request, so photos cannot leave the computer. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<!-- Works offline from this one file. No code here sends anything. The next line is a safety net: the browser refuses to load or send data for this page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; form-action 'none'; base-uri 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Poster tiler</title>
 <style>
@@ -127,8 +127,13 @@ const PAPERS = {letter:['Letter, 8.5 × 11',8.5,11], legal:['Legal, 8.5 × 14',8
 const DEF = {pct:200, paper:'letter', orient:'auto', cpw:8.5, cph:11, ov:0.5, mg:0.25, marks:true, unit:'in', view:'A', px:.5, py:.5};
 const KEY = 'poster-tiler', MAXSHEETS = 200;
 let S = {...DEF};
-try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')}; } catch {}
-S.px = S.py = .5; if (S.unit !== 'mm') S.unit = 'in';
+const NUM = {pct:[1,2000], cpw:[2,60], cph:[2,60], ov:[0,6], mg:[0,2]};   // allowed range, in inches
+const ONEOF = {paper:Object.keys(PAPERS), orient:['auto','p','l'], unit:['in','mm'], view:['A','S'], marks:[true,false]};
+try {   // use a saved setting only if it makes sense
+  const old = JSON.parse(localStorage.getItem(KEY)) || {};
+  for (const k in NUM) if (typeof old[k] === 'number' && old[k] >= NUM[k][0] && old[k] <= NUM[k][1]) S[k] = old[k];
+  for (const k in ONEOF) if (ONEOF[k].includes(old[k])) S[k] = old[k];
+} catch {}
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 let photo = null;   // {name,w,h,dpi,note,preview,pdf:{bytes,w,h,comps,icc,orient}}
 let L = null;       // current layout
@@ -169,20 +174,21 @@ function largest(max) {
   return Math.floor(best*1000)/10;
 }
 function tiles(l) {
-  const out = [];
+  const out = [], mid = (a, b, max, no) => { const r = tagW(no)/2 + .06; return Math.max(r, Math.min(max - r, (a+b)/2)); };   // keeps a label inside the sheet
   for (let j = 0; j < l.ny; j++) for (let i = 0; i < l.nx; i++) {
     const gx = i*(l.cw - S.ov), gy = j*(l.ch - S.ov), x = l.x - gx, y = l.y - gy;   // poster corner inside this sheet's printable area
     const x0 = Math.max(0, x), x1 = Math.min(l.cw, x + l.W), y0 = Math.max(0, y), y1 = Math.min(l.ch, y + l.H);
     const t = {i, j, no: j*l.nx + i + 1, gx, gy, x, y, lines: [], tags: []};
     if (S.marks && S.ov > 0) {
       const R = l.cw - S.ov + .01, B = l.ch - S.ov + .01;   // just inside the overlap, so the next sheet hides it
-      if (i < l.nx-1) { t.lines.push([R, y0, R, y1]); if (S.ov >= .2) t.tags.push([l.cw - S.ov/2, (y0+y1)/2, t.no+1, 1]); }
-      if (j < l.ny-1) { t.lines.push([x0, B, x1, B]); if (S.ov >= .2) t.tags.push([(x0+x1)/2, l.ch - S.ov/2, t.no+l.nx, 0]); }
+      if (i < l.nx-1) { t.lines.push([R, y0, R, y1]); if (S.ov >= TAG) t.tags.push([l.cw - S.ov/2, mid(y0, y1, l.ch, t.no+1), t.no+1, 1]); }
+      if (j < l.ny-1) { t.lines.push([x0, B, x1, B]); if (S.ov >= TAG) t.tags.push([mid(x0, x1, l.cw, t.no+l.nx), l.ch - S.ov/2, t.no+l.nx, 0]); }
     }
     out.push(t);
   }
   return out;
 }
+const TAG = .15;   // smallest overlap a label fits in
 const tagW = no => (2891 + 4725 + 556*String(no).length)/1000*7/72;   // Helvetica 7 pt, in inches
 
 // ---------- Preview ----------
@@ -229,7 +235,6 @@ function draw() {
 }
 
 // ---------- Controls ----------
-const NUM = {pct:[1,2000], cpw:[2,60], cph:[2,60], ov:[0,6], mg:[0,2]};
 function render(from) {
   const set = (id, val) => { if (id !== from) $(id).value = val; };
   for (const id of ['cpw','cph','ov','mg']) set(id, r2(S[id]*per()));
@@ -249,13 +254,13 @@ function render(from) {
   else if (L.n > MAXSHEETS) bad = `That needs ${L.n} sheets. The limit is ${MAXSHEETS}.`;
   sum.className = bad ? 'bad' : '';
   sum.textContent = bad || `${L.n} ${L.n > 1 ? 'sheets' : 'sheet'}, ${L.pw > L.ph ? 'landscape' : 'portrait'}, prints at ${Math.round(eff)} dpi${eff < 100 ? ' (soft up close)' : ''}`;
-  $('save').disabled = !!bad || busy;
+  $('save').disabled = !!bad || busy || loading;
   if (L && !bad) {
     const sides = [L.nx > 1 && 'left', L.ny > 1 && 'top'].filter(Boolean).join(' or ');
     const st = ['Print at “Actual size” or 100%, never “Fit to page”.'];
     if (L.n > 1) {
-      if (S.mg > 0) st.push(`Cut the white edge off the ${sides} of a sheet wherever it meets an earlier sheet.`);
-      st.push(S.ov > 0 ? 'In number order, lay each sheet over the one before so the picture matches' + (S.marks ? ', with its cut edge on the dashed line. It hides the line and the label.' : '.') : 'Butt the sheets edge to edge in number order.');
+      if (S.mg > 0) st.push(S.ov > 0 ? `Cut the white edge off the ${sides} of a sheet wherever it meets an earlier sheet.` : 'Cut the white edge off every side that meets another sheet.');
+      st.push(S.ov > 0 ? 'In number order, lay each sheet over the one before so the picture matches' + (S.marks ? ', with its cut edge on the dashed line. It hides the line' + (S.ov >= TAG ? ' and the label.' : '.') : '.') : 'Butt the sheets edge to edge in number order.');
       st.push('Tape the seams from behind, then trim the outside.');
     } else st.push('Trim the outside.');
     $('steps').replaceChildren(...st.map(t => Object.assign(document.createElement('li'), {textContent: t})));
@@ -263,7 +268,7 @@ function render(from) {
   $('center').hidden = S.px === .5 && S.py === .5;
   draw();
 }
-let busy = false;
+let busy = false, loading = false, loads = 0;
 const change = from => { $('msg').textContent = ''; keep(); render(from); };
 for (const id in NUM) $(id).addEventListener('input', e => { const n = e.target.valueAsNumber/(id === 'pct' ? 1 : per()), [a, b] = NUM[id]; if (n >= a && n <= b) { S[id] = n; change(id); } });
 $('slide').addEventListener('input', e => { S.pct = +e.target.value; change('slide'); });
@@ -291,15 +296,23 @@ for (const x of ['pointerup','pointercancel']) $('view').addEventListener(x, () 
 $('view').addEventListener('keydown', e => { const d = {ArrowLeft:[-.1,0], ArrowRight:[.1,0], ArrowUp:[0,-.1], ArrowDown:[0,.1]}[e.key]; if (d) { e.preventDefault(); nudge(...d); } });
 
 // ---------- Reading a photo ----------
-function readJpeg(b) {   // size, resolution, rotation and color profile, straight from the file
+const jpegInfo = b => { try { return readJpeg(b); } catch { return {dpis: []}; } };
+// Size, resolution, rotation and color profile, straight from the file. `clean` is the same picture without
+// hidden extras (location, camera, thumbnails, comments, anything after the end); `whole` is false if it is cut short.
+function readJpeg(b) {
   const d = new DataView(b.buffer, b.byteOffset, b.length), o = {orient: 1, dpis: []}, icc = [];
   const str = (p, n) => String.fromCharCode(...b.subarray(p, p+n));
-  let p = 2;
-  while (p + 4 <= b.length) {
+  const kept = [b.subarray(0, 2)]; let p = 2;
+  while (p + 2 <= b.length) {
     if (b[p] !== 0xFF) break;
     const k = b[p+1]; if (k === 0xFF) { p++; continue; }
-    if (k === 0xDA || k === 0xD9) break;
+    if (k === 0xD9) { kept.push(b.subarray(p, p+2)); o.whole = true; break; }
+    if (k === 1 || (k >= 0xD0 && k <= 0xD7)) { kept.push(b.subarray(p, p+2)); p += 2; continue; }
+    if (p + 4 > b.length) break;
     const len = d.getUint16(p+2), q = p + 4;
+    if (len < 2 || p + 2 + len > b.length) break;
+    const extra = k === 0xFE || (k >= 0xE0 && k <= 0xEF);
+    if (!extra || (k === 0xE0 && str(q,4) === 'JFIF' && len === 16) || (k === 0xE2 && str(q,11) === 'ICC_PROFILE') || (k === 0xEE && str(q,5) === 'Adobe')) kept.push(b.subarray(p, p+2+len));
     if (k === 0xE0 && str(q,4) === 'JFIF') { const u = b[q+7], x = d.getUint16(q+8); if (u === 1) o.dpis.push(x); if (u === 2) o.dpis.push(x*2.54); }
     if (k === 0xE1 && str(q,4) === 'Exif') try {
       const t = q + 6, le = b[t] === 0x49, i0 = t + d.getUint32(t+4, le); let x = 0, u = 2;
@@ -312,7 +325,14 @@ function readJpeg(b) {   // size, resolution, rotation and color profile, straig
     if (k === 0xE2 && str(q,11) === 'ICC_PROFILE') icc[b[q+12]] = b.subarray(q+14, p+2+len);
     if (k >= 0xC0 && k <= 0xCF && ![0xC4,0xC8,0xCC].includes(k)) { o.bits = b[q]; o.h = d.getUint16(q+1); o.w = d.getUint16(q+3); o.comps = b[q+5]; o.sof = k; }
     p += 2 + len;
+    if (k === 0xDA) {   // picture data runs until the next real marker
+      let e = p;
+      while ((e = b.indexOf(0xFF, e)) >= 0 && e + 1 < b.length && (b[e+1] === 0 || b[e+1] === 0xFF || (b[e+1] >= 0xD0 && b[e+1] <= 0xD7))) e++;
+      if (e < 0 || e + 1 >= b.length) break;
+      kept.push(b.subarray(p, e)); p = e;
+    }
   }
+  if (o.whole) { o.clean = new Uint8Array(kept.reduce((n, a) => n + a.length, 0)); let i = 0; for (const a of kept) { o.clean.set(a, i); i += a.length; } }
   const parts = icc.filter(Boolean);
   if (parts.length) { const all = new Uint8Array(parts.reduce((n, a) => n + a.length, 0)); let i = 0; for (const a of parts) { all.set(a, i); i += a.length; }
     if (String.fromCharCode(...all.subarray(16,20)) === (o.comps === 1 ? 'GRAY' : 'RGB ')) o.icc = all; }
@@ -329,7 +349,9 @@ function pngDpi(b) {
 const toCanvas = (img, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, w, h); return c; };
 const toJpeg = (c, q) => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('too large')), 'image/jpeg', q));
 async function load(blob, name, dpi) {
+  const mine = ++loads, stale = () => mine !== loads;   // a newer photo always wins over a slower, older one
   $('err').textContent = ''; $('msg').textContent = '';
+  loading = true; $('save').disabled = true; $('info').textContent = `Opening ${name}…`;
   const url = URL.createObjectURL(blob);
   try {
     const img = new Image(); img.src = url;
@@ -337,20 +359,23 @@ async function load(blob, name, dpi) {
     const w = img.naturalWidth, h = img.naturalHeight;
     if (!w || !h) throw new Error(`${name} has no pixel size. Save it as a JPG or PNG and try again.`);
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const isJ = bytes[0] === 0xFF && bytes[1] === 0xD8, meta = isJ ? readJpeg(bytes) : {dpis: bytes[0] === 0x89 ? pngDpi(bytes) : []};
+    const isJ = bytes[0] === 0xFF && bytes[1] === 0xD8, meta = isJ ? jpegInfo(bytes) : {dpis: bytes[0] === 0x89 ? pngDpi(bytes) : []};
     const turned = meta.orient > 4, sizeOk = turned ? meta.w === h && meta.h === w : meta.w === w && meta.h === h;
     let pdf;
-    if (isJ && sizeOk && meta.bits === 8 && (meta.comps === 3 || meta.comps === 1) && meta.sof <= 0xC2) pdf = {...meta, bytes};   // the original JPEG goes in untouched
+    if (isJ && meta.whole && sizeOk && meta.bits === 8 && (meta.comps === 3 || meta.comps === 1) && meta.sof <= 0xC2) pdf = {...meta, bytes: meta.clean};   // the JPEG goes in without being compressed again
     else { let j; try { j = await toJpeg(toCanvas(img, w, h), .95); } catch { throw new Error(`${name} is too large for this browser to convert. Save it as a JPG and try again.`); }
       pdf = {bytes: new Uint8Array(await j.arrayBuffer()), w, h, comps: 3, orient: 1}; }
+    if (stale()) return;
     const f = Math.min(1, 2200/Math.max(w, h));
     const prev = URL.createObjectURL(await toJpeg(toCanvas(img, Math.max(1, Math.round(w*f)), Math.max(1, Math.round(h*f))), .88));
     const real = meta.dpis.find(x => x >= 30 && x <= 5000 && Math.round(x) !== 72), tag = meta.dpis.some(x => Math.round(x) === 72);
+    if (stale()) { URL.revokeObjectURL(prev); return; }
     if (photo) URL.revokeObjectURL(photo.preview);
     photo = {name, w, h, dpi: dpi || real || 300, note: dpi || real ? '' : tag ? ' (the file only has the 72 dpi placeholder)' : ' (assumed, the file doesn’t say)', preview: prev, pdf};
-    S.px = S.py = .5; render();
-  } catch (e) { $('err').textContent = e.message; }
-  finally { URL.revokeObjectURL(url); }
+    S.px = S.py = .5;
+    if (isJ && !meta.whole) $('err').textContent = `${name} looks incomplete, so part of the picture may be missing.`;
+  } catch (e) { if (!stale()) { $('err').textContent = e.message; if (!photo) $('info').textContent = ''; } }
+  finally { URL.revokeObjectURL(url); if (!stale()) { loading = false; render(); } }
 }
 const take = f => f && load(f, f.name || 'Pasted photo');
 $('open').onclick = () => $('file').click();
@@ -388,7 +413,7 @@ function makePdf() {
   return new Blob(parts, {type: 'application/pdf'});
 }
 $('save').onclick = async () => {
-  if (!photo || !L || busy) return;
+  if (!photo || !L || busy || loading) return;
   const filename = `${photo.name.replace(/\.[^.]+$/, '')}_${r2(S.pct)}pct_${L.n}${L.n > 1 ? 'sheets' : 'sheet'}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
   busy = true; $('save').disabled = true; $('msg').className = ''; $('msg').textContent = 'Making the PDF…';
   await new Promise(r => setTimeout(r, 30));   // let the message show first
@@ -397,7 +422,7 @@ $('save').onclick = async () => {
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     $('msg').textContent = `Sent to your browser’s downloads as ${filename}`;
   } catch { $('msg').className = 'bad'; $('msg').textContent = 'The PDF could not be made. Try a smaller photo.'; }
-  busy = false; $('save').disabled = !L || L.n > MAXSHEETS;
+  busy = false; $('save').disabled = loading || !L || L.n > MAXSHEETS;
 };
 
 // ---------- Sample picture, drawn here so the page opens ready to try ----------
@@ -425,7 +450,7 @@ function sample() {
 }
 const ro = new ResizeObserver(() => draw()); ro.observe($('mat'));
 render();
-toJpeg(sample(), .93).then(b => { if (!photo) load(b, 'Sample picture', 300); });
+toJpeg(sample(), .93).then(b => { if (!loads) load(b, 'Sample picture', 300); });
 }
 </script>
 </body>
