@@ -69,6 +69,8 @@ Everything is in [`index.html`](index.html), in plain JavaScript with no librari
 step. One layout function works out the sheets, and both the preview and the PDF are drawn from it,
 so they always match. The PDF stores the photo once, and each page shows its own part.
 
+This project was created using an AI agent.
+
 ## Feedback and contributing
 
 Found a bug or have an idea? [Open an issue](https://github.com/cephalopod-ay/poster-tiler/issues).
