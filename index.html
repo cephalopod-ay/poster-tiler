@@ -137,7 +137,7 @@ try {   // use a saved setting only if it makes sense
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 let photo = null;   // {name,w,h,dpi,note,preview,pdf:{bytes,w,h,comps,icc,orient}}
 let L = null;       // current layout
-const r2 = n => +n.toFixed(2);
+const r2 = n => +n.toFixed(2), r3 = n => +n.toFixed(3);
 // Everything is kept in inches; millimeters are only for showing and typing
 const mm = () => S.unit === 'mm', per = () => mm() ? 25.4 : 1;
 const len = n => mm() ? +(n*25.4).toFixed(1) : r2(n);
@@ -237,7 +237,7 @@ function draw() {
 // ---------- Controls ----------
 function render(from) {
   const set = (id, val) => { if (id !== from) $(id).value = val; };
-  for (const id of ['cpw','cph','ov','mg']) set(id, r2(S[id]*per()));
+  for (const id of ['cpw','cph','ov','mg']) set(id, r3(S[id]*per()));
   document.querySelectorAll('.u').forEach(e => e.textContent = S.unit);
   $('uIn').setAttribute('aria-pressed', !mm()); $('uMm').setAttribute('aria-pressed', mm());
   $('ov').step = mm() ? 1 : .125; $('mg').step = mm() ? 1 : .05;
@@ -257,10 +257,10 @@ function render(from) {
   $('save').disabled = !!bad || busy || loading;
   if (L && !bad) {
     const sides = [L.nx > 1 && 'left', L.ny > 1 && 'top'].filter(Boolean).join(' or ');
-    const st = ['Print at “Actual size” or 100%, never “Fit to page”.'];
+    const st = ['Print at “Actual size” or 100%, never “Fit to page”.' + (L.n > 1 ? ' Page 1 is sheet 1.' : '')];
     if (L.n > 1) {
       if (S.mg > 0) st.push(S.ov > 0 ? `Cut the white edge off the ${sides} of a sheet wherever it meets an earlier sheet.` : 'Cut the white edge off every side that meets another sheet.');
-      st.push(S.ov > 0 ? 'In number order, lay each sheet over the one before so the picture matches' + (S.marks && S.ov >= .03 ? ', with its cut edge on the dashed line. It hides the line' + (S.ov >= TAG ? ' and the label.' : '.') : '.') : 'Butt the sheets edge to edge in number order.');
+      st.push(S.ov > 0 ? 'In page order, lay each sheet over the one before so the picture matches.' + (S.marks && S.ov >= .03 ? ' Its edge just covers the dashed line' + (S.ov >= TAG ? ' and the label.' : '.') : '') : 'Butt the sheets edge to edge in page order.');
       st.push('Tape the seams from behind, then trim the outside.');
     } else st.push('Trim the outside.');
     $('steps').replaceChildren(...st.map(t => Object.assign(document.createElement('li'), {textContent: t})));
@@ -284,7 +284,7 @@ $('uMm').onclick = () => { S.unit = 'mm'; change(); };
 $('vA').onclick = () => { S.view = 'A'; change(); };
 $('vS').onclick = () => { S.view = 'S'; change(); };
 $('center').onclick = () => { S.px = S.py = .5; change(); };
-$('reset').onclick = () => { S = {...DEF, pct: 100, unit: S.unit, view: S.view}; change(); };
+$('reset').onclick = () => { if (photo) Object.assign(photo, photo.found); S = {...DEF, pct: 100, unit: S.unit, view: S.view}; change(); };
 $('fits').innerHTML = [1,2,4,6,9].map(n => `<button type="button" data-n="${n}" aria-label="Largest that fits on up to ${n} ${n > 1 ? 'sheets' : 'sheet'}">${n}</button>`).join('');
 $('fits').onclick = e => { const n = +e.target.dataset.n; if (n && photo) { const p = largest(n); if (p >= 1) { S.pct = Math.min(2000, p); S.px = S.py = .5; change(); } } };
 $('paper').innerHTML = Object.entries(PAPERS).map(([k, p]) => `<option value="${k}">${p[0]}</option>`).join('');
@@ -300,31 +300,35 @@ $('view').addEventListener('keydown', e => { const d = {ArrowLeft:[-.1,0], Arrow
 // ---------- Reading a photo ----------
 const jpegInfo = b => { try { return readJpeg(b); } catch { return {dpis: []}; } };
 // Size, resolution, rotation and color profile, straight from the file. `clean` is the same picture without
-// hidden extras (location, camera, thumbnails, comments, anything after the end); `whole` is false if it is cut short.
+// hidden extras (location, camera, thumbnails, comments, anything after the end); `whole` is false if it is cut short;
+// `odd` means something unusual was found, so the browser should convert the picture instead.
 function readJpeg(b) {
   const d = new DataView(b.buffer, b.byteOffset, b.length), o = {orient: 1, dpis: []}, icc = [];
   const str = (p, n) => String.fromCharCode(...b.subarray(p, p+n));
-  const kept = [b.subarray(0, 2)], iccSegs = new Set(); let p = 2, pieces = 0;
+  const kept = [b.subarray(0, 2)]; let p = 2, pieces = 0, exifs = 0;
   while (p + 2 <= b.length) {
     if (b[p] !== 0xFF) break;
     const k = b[p+1]; if (k === 0xFF) { p++; continue; }
     if (k === 0xD9) { kept.push(b.subarray(p, p+2)); o.whole = true; break; }
-    if (k === 1 || (k >= 0xD0 && k <= 0xD7)) { kept.push(b.subarray(p, p+2)); p += 2; continue; }
+    if (k === 1 || (k >= 0xD0 && k <= 0xD7)) { o.odd = true; p += 2; continue; }
     if (p + 4 > b.length) break;
     const len = d.getUint16(p+2), q = p + 4;
     if (len < 2 || p + 2 + len > b.length) break;
     const extra = k === 0xFE || (k >= 0xE0 && k <= 0xEF);
-    if (!extra || (k === 0xE0 && str(q,4) === 'JFIF' && len === 16) || (k === 0xE2 && len >= 16 && str(q,11) === 'ICC_PROFILE') || (k === 0xEE && len === 14 && str(q,5) === 'Adobe')) kept.push(b.subarray(p, p+2+len));
+    if (!extra && ![0xC0,0xC1,0xC2,0xC4,0xDA,0xDB,0xDD].includes(k)) o.odd = true;   // not a segment an ordinary photo has
+    if (!extra || (k === 0xE0 && str(q,4) === 'JFIF' && len === 16) || (k === 0xEE && len === 14 && str(q,5) === 'Adobe')) kept.push(b.subarray(p, p+2+len));
     if (k === 0xE0 && str(q,4) === 'JFIF') { const u = b[q+7], x = d.getUint16(q+8); if (u === 1) o.dpis.push(x); if (u === 2) o.dpis.push(x*2.54); }
     if (k === 0xE1 && str(q,4) === 'Exif') try {
+      if (++exifs > 1) o.odd = true;
       const v = new DataView(b.buffer, b.byteOffset + q + 6, len - 8), le = v.getUint8(0) === 0x49, i0 = v.getUint32(4, le); let x = 0, u = 2;   // reading past this segment throws
-      if (v.getUint16(2, le) === 42) for (let i = 0, n = v.getUint16(i0, le); i < n; i++) { const e = i0 + 2 + i*12, tag = v.getUint16(e, le);
-        if (tag === 0x112) o.orient = v.getUint16(e+8, le);
+      if (v.getUint16(2, le) !== 42) throw 0;
+      for (let i = 0, n = v.getUint16(i0, le); i < n; i++) { const e = i0 + 2 + i*12, tag = v.getUint16(e, le);
+        if (tag === 0x112) { o.orient = v.getUint16(e+8, le); if (v.getUint16(e+2, le) !== 3 || v.getUint32(e+4, le) !== 1 || o.orient > 8) o.odd = true; }
         if (tag === 0x128) u = v.getUint16(e+8, le);
         if (tag === 0x11A) { const r = v.getUint32(e+8, le); x = v.getUint32(r, le)/v.getUint32(r+4, le); } }
       if (x) o.dpis.push(u === 3 ? x*2.54 : x);
-    } catch {}
-    if (k === 0xE2 && len >= 16 && str(q,11) === 'ICC_PROFILE') { icc[b[q+12]] = b.subarray(q+14, p+2+len); pieces = b[q+13]; iccSegs.add(kept[kept.length-1]); }
+    } catch { o.odd = true; }
+    if (k === 0xE2 && len >= 16 && str(q,11) === 'ICC_PROFILE') { icc[b[q+12]] = b.subarray(q+14, p+2+len); pieces = b[q+13]; }   // stored separately in the PDF
     if (k >= 0xC0 && k <= 0xCF && ![0xC4,0xC8,0xCC].includes(k)) { o.bits = b[q]; o.h = d.getUint16(q+1); o.w = d.getUint16(q+3); o.comps = b[q+5]; o.sof = k; }
     p += 2 + len;
     if (k === 0xDA) {   // picture data runs until the next real marker
@@ -340,7 +344,7 @@ function readJpeg(b) {
     const all = join(parts), size = all.length >= 128 ? new DataView(all.buffer).getUint32(0) : 0;   // some files pad the end
     if (size >= 128 && size <= all.length && String.fromCharCode(...all.subarray(16,20)) === (o.comps === 1 ? 'GRAY' : 'RGB ')) o.icc = all.subarray(0, size);
   }
-  if (o.whole) o.clean = join(kept.filter(a => o.icc || !iccSegs.has(a)));
+  if (o.whole) o.clean = join(kept);
   if (!(o.orient >= 1 && o.orient <= 8)) o.orient = 1;
   return o;
 }
@@ -367,8 +371,8 @@ async function load(blob, name, dpi) {
     const isJ = bytes[0] === 0xFF && bytes[1] === 0xD8, meta = isJ ? jpegInfo(bytes) : {dpis: bytes[0] === 0x89 ? pngDpi(bytes) : []};
     const turned = meta.orient > 4, sizeOk = turned ? meta.w === h && meta.h === w : meta.w === w && meta.h === h;
     let pdf;
-    if (isJ && meta.whole && sizeOk && meta.bits === 8 && (meta.comps === 3 || meta.comps === 1) && meta.sof <= 0xC2) pdf = {...meta, bytes: meta.clean};   // the JPEG goes in without being compressed again
-    else { let j; try { j = await toJpeg(toCanvas(img, w, h), .95); } catch { throw new Error(`${name} is too large for this browser to convert. Save it as a JPG and try again.`); }
+    if (isJ && meta.whole && !meta.odd && sizeOk && meta.bits === 8 && (meta.comps === 3 || meta.comps === 1) && meta.sof <= 0xC2) pdf = {...meta, bytes: meta.clean};   // the JPEG goes in without being compressed again
+    else { let j; try { j = await toJpeg(toCanvas(img, w, h), .95); } catch { throw new Error(`This browser can’t convert ${name}. It may be too large. Save it as a JPG and try again.`); }
       pdf = {bytes: new Uint8Array(await j.arrayBuffer()), w, h, comps: 3, orient: 1}; }
     if (stale()) return;
     const f = Math.min(1, 2200/Math.max(w, h));
@@ -376,7 +380,8 @@ async function load(blob, name, dpi) {
     const real = meta.dpis.find(x => x >= 30 && x <= 5000 && Math.round(x) !== 72), tag = meta.dpis.some(x => Math.round(x) === 72);
     if (stale()) { URL.revokeObjectURL(prev); return; }
     if (photo) URL.revokeObjectURL(photo.preview);
-    photo = {name, w, h, dpi: dpi || real || 300, note: dpi || real ? '' : tag ? ' (the file only has the 72 dpi placeholder)' : ' (assumed, the file doesn’t say)', preview: prev, pdf};
+    const found = {dpi: dpi || (real && Math.abs(real - Math.round(real)) < .05 ? Math.round(real) : real) || 300, note: dpi || real ? '' : tag ? ' (the file only has the 72 dpi placeholder)' : ' (assumed, the file doesn’t say)'};
+    photo = {name, w, h, ...found, found, preview: prev, pdf};
     S.px = S.py = .5;
     if (isJ && !meta.whole) $('err').textContent = `${name} looks incomplete, so part of the picture may be missing.`;
   } catch (e) { if (!stale()) { $('err').textContent = e.message; if (!photo) $('info').textContent = ''; } }

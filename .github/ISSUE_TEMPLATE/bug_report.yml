@@ -30,14 +30,14 @@ body:
     id: browser
     attributes:
       label: Browser and version
-      placeholder: Safari 18, Chrome 143, Firefox 146…
+      placeholder: Safari, Chrome, Firefox or Edge, and its version number
     validations:
       required: true
   - type: input
     id: computer
     attributes:
       label: Computer or device
-      placeholder: Windows 11, macOS 15, Ubuntu 24.04, iPad…
+      placeholder: Windows 11, Mac, Linux, iPad, Android phone…
     validations:
       required: true
   - type: textarea

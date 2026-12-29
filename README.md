@@ -37,7 +37,8 @@ Settings are remembered in your browser. The photo is not.
 ## Putting the poster together
 
 1. Cut the white edge off the top or left of a sheet wherever it meets an earlier sheet.
-2. In number order, lay each sheet over the one before, with its cut edge on the dashed line.
+2. In page order, lay each sheet over the one before so the picture matches. Its edge just covers
+   the dashed line.
 3. Tape the seams from behind, then trim the outside.
 
 If your printer cuts off part of the picture or the dashed line, raise **Printer margin** and save
@@ -69,7 +70,8 @@ anywhere, in the web version or the downloaded one. As a safety net, the page al
 `Content-Security-Policy` that tells the browser not to load or send data for it.
 
 The saved PDF contains the picture, but not the hidden details photos often carry, such as where
-it was taken, the camera, or comments.
+it was taken, the camera model, or comments. The color profile is kept so the colors print right, and
+it can name the company that made the phone or software.
 
 The web version is hosted on GitHub Pages. GitHub delivers the page and, like any web host, can see
 that you visited, but it does not receive your photos.
