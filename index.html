@@ -179,7 +179,7 @@ function tiles(l) {
     const gx = i*(l.cw - S.ov), gy = j*(l.ch - S.ov), x = l.x - gx, y = l.y - gy;   // poster corner inside this sheet's printable area
     const x0 = Math.max(0, x), x1 = Math.min(l.cw, x + l.W), y0 = Math.max(0, y), y1 = Math.min(l.ch, y + l.H);
     const t = {i, j, no: j*l.nx + i + 1, gx, gy, x, y, lines: [], tags: []};
-    if (S.marks && S.ov > 0) {
+    if (S.marks && S.ov >= .03) {   // thinner than this, a line would not fit
       const R = l.cw - S.ov + .01, B = l.ch - S.ov + .01;   // just inside the overlap, so the next sheet hides it
       if (i < l.nx-1) { t.lines.push([R, y0, R, y1]); if (S.ov >= TAG) t.tags.push([l.cw - S.ov/2, mid(y0, y1, l.ch, t.no+1), t.no+1, 1]); }
       if (j < l.ny-1) { t.lines.push([x0, B, x1, B]); if (S.ov >= TAG) t.tags.push([mid(x0, x1, l.cw, t.no+l.nx), l.ch - S.ov/2, t.no+l.nx, 0]); }
@@ -195,12 +195,12 @@ const tagW = no => (2891 + 4725 + 556*String(no).length)/1000*7/72;   // Helveti
 let scale = 1;
 function draw() {
   const v = $('view'), bw = v.clientWidth, bh = v.clientHeight;
-  if (!photo || !L || !bw || L.n > MAXSHEETS) { v.innerHTML = ''; return; }
+  if (!photo || !L || !bw || L.n > MAXSHEETS) { v.innerHTML = ''; $('hint').textContent = ''; v.classList.remove('move'); return; }
   const T = tiles(L), m = S.mg, gap = Math.max(L.pw, L.ph)*.06, apart = S.view === 'S';
   const at = t => apart ? [t.i*(L.pw+gap), t.j*(L.ph+gap)] : [t.gx - m, t.gy - m];
   const last = at(T[T.length-1]), first = at(T[0]);
   const fw = last[0] + L.pw - first[0], fh = last[1] + L.ph - first[1];
-  const topPad = 72, side = 22;
+  const topPad = $('tools').offsetHeight + 28, side = 22;
   const sizeFor = pad => Math.max(.01, Math.min((bw - 2*side)/fw, (bh - topPad - pad)/fh));
   const sizes = mm() ? [10, 50, 100, 500] : [1, 6, 12, 24], sqn = sizes.find(n => sizeFor(44)*n/per() >= 9.5) || sizes[3], sq = sqn/per();
   const can = L.sx > .02 || L.sy > .02;
@@ -260,19 +260,21 @@ function render(from) {
     const st = ['Print at “Actual size” or 100%, never “Fit to page”.'];
     if (L.n > 1) {
       if (S.mg > 0) st.push(S.ov > 0 ? `Cut the white edge off the ${sides} of a sheet wherever it meets an earlier sheet.` : 'Cut the white edge off every side that meets another sheet.');
-      st.push(S.ov > 0 ? 'In number order, lay each sheet over the one before so the picture matches' + (S.marks ? ', with its cut edge on the dashed line. It hides the line' + (S.ov >= TAG ? ' and the label.' : '.') : '.') : 'Butt the sheets edge to edge in number order.');
+      st.push(S.ov > 0 ? 'In number order, lay each sheet over the one before so the picture matches' + (S.marks && S.ov >= .03 ? ', with its cut edge on the dashed line. It hides the line' + (S.ov >= TAG ? ' and the label.' : '.') : '.') : 'Butt the sheets edge to edge in number order.');
       st.push('Tape the seams from behind, then trim the outside.');
     } else st.push('Trim the outside.');
     $('steps').replaceChildren(...st.map(t => Object.assign(document.createElement('li'), {textContent: t})));
   }
-  $('center').hidden = S.px === .5 && S.py === .5;
+  if (bad) $('steps').replaceChildren();
+  $('center').hidden = !!bad || (S.px === .5 && S.py === .5);
   draw();
 }
 let busy = false, loading = false, loads = 0;
 const change = from => { $('msg').textContent = ''; keep(); render(from); };
-for (const id in NUM) $(id).addEventListener('input', e => { const n = e.target.valueAsNumber/(id === 'pct' ? 1 : per()), [a, b] = NUM[id]; if (n >= a && n <= b) { S[id] = n; change(id); } });
+const within = (n, a, b) => n >= a - 1e-6 && n <= b + 1e-6 ? [Math.min(b, Math.max(a, n))] : null;   // 152.4 mm is 6.000000000000001 in
+for (const id in NUM) $(id).addEventListener('input', e => { const n = e.target.valueAsNumber/(id === 'pct' ? 1 : per()), v = within(n, ...NUM[id]); if (v) { S[id] = v[0]; change(id); } });
 $('slide').addEventListener('input', e => { S.pct = +e.target.value; change('slide'); });
-for (const [id, side] of [['w','w'],['h','h']]) $(id).addEventListener('input', e => { const p = e.target.valueAsNumber/per()*photo?.dpi/photo?.[side]*100; if (p >= 1 && p <= 2000) { S.pct = p; change(id); } });
+for (const [id, side] of [['w','w'],['h','h']]) $(id).addEventListener('input', e => { const p = e.target.valueAsNumber/per()*photo?.dpi/photo?.[side]*100, v = within(p, ...NUM.pct); if (v) { S.pct = v[0]; change(id); } });
 $('dpi').addEventListener('input', e => { const n = e.target.valueAsNumber; if (photo && n >= 10 && n <= 2400) { photo.dpi = n; photo.note = ', set by you'; change('dpi'); } });
 for (const id of ['pct','w','h','cpw','cph','ov','mg','dpi']) $(id).addEventListener('change', () => render());   // an out-of-range entry goes back to the value in use
 for (const id of ['paper','orient']) $(id).addEventListener('change', e => { S[id] = e.target.value; change(); });
@@ -302,7 +304,7 @@ const jpegInfo = b => { try { return readJpeg(b); } catch { return {dpis: []}; }
 function readJpeg(b) {
   const d = new DataView(b.buffer, b.byteOffset, b.length), o = {orient: 1, dpis: []}, icc = [];
   const str = (p, n) => String.fromCharCode(...b.subarray(p, p+n));
-  const kept = [b.subarray(0, 2)]; let p = 2;
+  const kept = [b.subarray(0, 2)], iccSegs = new Set(); let p = 2, pieces = 0;
   while (p + 2 <= b.length) {
     if (b[p] !== 0xFF) break;
     const k = b[p+1]; if (k === 0xFF) { p++; continue; }
@@ -312,17 +314,17 @@ function readJpeg(b) {
     const len = d.getUint16(p+2), q = p + 4;
     if (len < 2 || p + 2 + len > b.length) break;
     const extra = k === 0xFE || (k >= 0xE0 && k <= 0xEF);
-    if (!extra || (k === 0xE0 && str(q,4) === 'JFIF' && len === 16) || (k === 0xE2 && str(q,11) === 'ICC_PROFILE') || (k === 0xEE && str(q,5) === 'Adobe')) kept.push(b.subarray(p, p+2+len));
+    if (!extra || (k === 0xE0 && str(q,4) === 'JFIF' && len === 16) || (k === 0xE2 && len >= 16 && str(q,11) === 'ICC_PROFILE') || (k === 0xEE && len === 14 && str(q,5) === 'Adobe')) kept.push(b.subarray(p, p+2+len));
     if (k === 0xE0 && str(q,4) === 'JFIF') { const u = b[q+7], x = d.getUint16(q+8); if (u === 1) o.dpis.push(x); if (u === 2) o.dpis.push(x*2.54); }
     if (k === 0xE1 && str(q,4) === 'Exif') try {
-      const t = q + 6, le = b[t] === 0x49, i0 = t + d.getUint32(t+4, le); let x = 0, u = 2;
-      for (let i = 0, n = d.getUint16(i0, le); i < n; i++) { const e = i0 + 2 + i*12, tag = d.getUint16(e, le);
-        if (tag === 0x112) o.orient = d.getUint16(e+8, le);
-        if (tag === 0x128) u = d.getUint16(e+8, le);
-        if (tag === 0x11A) { const r = t + d.getUint32(e+8, le); x = d.getUint32(r, le)/d.getUint32(r+4, le); } }
+      const v = new DataView(b.buffer, b.byteOffset + q + 6, len - 8), le = v.getUint8(0) === 0x49, i0 = v.getUint32(4, le); let x = 0, u = 2;   // reading past this segment throws
+      if (v.getUint16(2, le) === 42) for (let i = 0, n = v.getUint16(i0, le); i < n; i++) { const e = i0 + 2 + i*12, tag = v.getUint16(e, le);
+        if (tag === 0x112) o.orient = v.getUint16(e+8, le);
+        if (tag === 0x128) u = v.getUint16(e+8, le);
+        if (tag === 0x11A) { const r = v.getUint32(e+8, le); x = v.getUint32(r, le)/v.getUint32(r+4, le); } }
       if (x) o.dpis.push(u === 3 ? x*2.54 : x);
     } catch {}
-    if (k === 0xE2 && str(q,11) === 'ICC_PROFILE') icc[b[q+12]] = b.subarray(q+14, p+2+len);
+    if (k === 0xE2 && len >= 16 && str(q,11) === 'ICC_PROFILE') { icc[b[q+12]] = b.subarray(q+14, p+2+len); pieces = b[q+13]; iccSegs.add(kept[kept.length-1]); }
     if (k >= 0xC0 && k <= 0xCF && ![0xC4,0xC8,0xCC].includes(k)) { o.bits = b[q]; o.h = d.getUint16(q+1); o.w = d.getUint16(q+3); o.comps = b[q+5]; o.sof = k; }
     p += 2 + len;
     if (k === 0xDA) {   // picture data runs until the next real marker
@@ -332,17 +334,20 @@ function readJpeg(b) {
       kept.push(b.subarray(p, e)); p = e;
     }
   }
-  if (o.whole) { o.clean = new Uint8Array(kept.reduce((n, a) => n + a.length, 0)); let i = 0; for (const a of kept) { o.clean.set(a, i); i += a.length; } }
-  const parts = icc.filter(Boolean);
-  if (parts.length) { const all = new Uint8Array(parts.reduce((n, a) => n + a.length, 0)); let i = 0; for (const a of parts) { all.set(a, i); i += a.length; }
-    if (String.fromCharCode(...all.subarray(16,20)) === (o.comps === 1 ? 'GRAY' : 'RGB ')) o.icc = all; }
+  const join = list => { const all = new Uint8Array(list.reduce((n, a) => n + a.length, 0)); let i = 0; for (const a of list) { all.set(a, i); i += a.length; } return all; };
+  const parts = icc.slice(1, pieces + 1).filter(Boolean);
+  if (pieces && parts.length === pieces) {   // a color profile counts only if it is complete and fits the picture
+    const all = join(parts), size = all.length >= 128 ? new DataView(all.buffer).getUint32(0) : 0;   // some files pad the end
+    if (size >= 128 && size <= all.length && String.fromCharCode(...all.subarray(16,20)) === (o.comps === 1 ? 'GRAY' : 'RGB ')) o.icc = all.subarray(0, size);
+  }
+  if (o.whole) o.clean = join(kept.filter(a => o.icc || !iccSegs.has(a)));
   if (!(o.orient >= 1 && o.orient <= 8)) o.orient = 1;
   return o;
 }
 function pngDpi(b) {
   const d = new DataView(b.buffer, b.byteOffset, b.length);
   for (let p = 8; p + 12 <= b.length;) { const n = d.getUint32(p), t = String.fromCharCode(...b.subarray(p+4, p+8));
-    if (t === 'pHYs' && b[p+16] === 1) return [d.getUint32(p+8)*.0254];
+    if (t === 'pHYs' && n === 9 && b[p+16] === 1) return [d.getUint32(p+8)*.0254];
     if (t === 'IDAT') break; p += 12 + n; }
   return [];
 }
